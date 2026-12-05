@@ -51,7 +51,7 @@ pulldown-cmark = "0.13"
 # Search tokenizer: diacritic folding (already in Cargo.lock through katex-rs)
 unicode-normalization = "0.1"
 syntect = "5"
-katex-rs = { version = "0.3", optional = true }
+katex-rs = { version = "0.4", optional = true }
 
 # Templating
 tera = "1.20"
@@ -72,7 +72,7 @@ rayon = "1.12"
 
 # File system utilities
 walkdir = "2"
-notify = "8"
+notify = "9"
 fs_extra = "1.3"
 
 # Error handling
@@ -106,13 +106,13 @@ tempfile = "3"
 sha2 = "0.11"
 getrandom = "0.4"
 # Social cards (`[og]`): SVG -> PNG with bundled fonts only (no system fonts).
-resvg = { version = "0.49", default-features = false, features = ["text"] }
+resvg = { version = "0.50", default-features = false, features = ["text"] }
 # Glyph coverage and advance widths for card text layout (already compiled in
 # through resvg; keep the version resvg's usvg uses, or two copies get built)
 skrifa = { version = "0.44", default-features = false, features = ["std"] }
 # `seite import`: WordPress/Ghost HTML bodies → Markdown (Apache-2.0; html5ever
 # parser, maintained, turndown.js rules incl. tables and fenced code)
-htmd = "0.5"
+htmd = "0.7"
 # `seite import`: resolve/compare export URLs (already compiled in through ureq)
 url = "2"
 # `seite import`: the parsed DOM (html5ever, via htmd) that kept HTML is
@@ -135,7 +135,7 @@ math = ["dep:katex-rs"]
 assert_cmd = "2"
 predicates = "3"
 # Validates MCP tool outputs against their declared outputSchema in tests.
-jsonschema = { version = "0.60", default-features = false }
+jsonschema = { version = "0.64", default-features = false }
 # Local HTTP server for `seite check --external` tests (no real network).
 tiny_http = "0.12"
 
