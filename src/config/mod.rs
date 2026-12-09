@@ -612,6 +612,22 @@ pub enum DeployTarget {
     GithubPages,
     Cloudflare,
     Netlify,
+    /// No host chosen yet (`seite init`'s "decide later"): no CI workflow is
+    /// generated, and `seite deploy` asks for `--setup --target <host>`.
+    #[serde(rename = "none")]
+    Undecided,
+}
+
+impl DeployTarget {
+    /// The `seite.toml` / `--target` spelling.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            DeployTarget::GithubPages => "github-pages",
+            DeployTarget::Cloudflare => "cloudflare",
+            DeployTarget::Netlify => "netlify",
+            DeployTarget::Undecided => "none",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

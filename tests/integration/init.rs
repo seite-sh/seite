@@ -551,6 +551,182 @@ fn test_init_agents_subset() {
 }
 
 #[test]
+fn test_init_agents_none_writes_agents_md_only() {
+    let tmp = TempDir::new().unwrap();
+    init_site_with_agents(&tmp, "no-agents", "none");
+    let site_dir = tmp.path().join("no-agents");
+    assert!(site_dir.join("seite.toml").exists());
+    assert!(site_dir.join("content/posts").is_dir());
+    for absent in [
+        ".claude",
+        "CLAUDE.md",
+        ".codex",
+        ".cursor",
+        "opencode.json",
+        ".gemini",
+        "GEMINI.md",
+        ".agents/skills",
+        ".mcp.json",
+    ] {
+        assert!(!site_dir.join(absent).exists(), "{absent} should not exist");
+    }
+    assert_eq!(stored_agents(&site_dir), serde_json::json!([]));
+    let agents_md = fs::read_to_string(site_dir.join("AGENTS.md")).unwrap();
+    assert!(
+        agents_md.contains("No coding agent is set up yet")
+            && agents_md.contains("`seite upgrade --agents <list>`"),
+        "{agents_md}"
+    );
+
+    // The site builds, and adding an agent later replaces the hint.
+    page_cmd()
+        .arg("build")
+        .current_dir(&site_dir)
+        .assert()
+        .success();
+    // `hooks on` doesn't bring back agents the user opted out of.
+    page_cmd()
+        .args(["hooks", "on"])
+        .current_dir(&site_dir)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("No coding agent is set up"));
+    for absent in [".claude", ".codex", ".cursor", ".gemini", ".opencode"] {
+        assert!(!site_dir.join(absent).exists(), "{absent} should not exist");
+    }
+    // Hooks installed on request are then the ones status/off act on.
+    page_cmd()
+        .args(["hooks", "on", "--agents", "claude"])
+        .current_dir(&site_dir)
+        .assert()
+        .success();
+    page_cmd()
+        .args(["hooks", "status"])
+        .current_dir(&site_dir)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Claude Code"))
+        .stdout(predicate::str::contains("Codex").not());
+    page_cmd()
+        .args(["hooks", "off"])
+        .current_dir(&site_dir)
+        .assert()
+        .success();
+    let settings = fs::read_to_string(site_dir.join(".claude/settings.json")).unwrap();
+    assert!(!settings.contains("seite check"), "{settings}");
+    page_cmd()
+        .args(["upgrade", "--agents", "claude", "--yes"])
+        .current_dir(&site_dir)
+        .assert()
+        .success();
+    assert!(site_dir.join(".claude/settings.json").exists());
+    assert_eq!(stored_agents(&site_dir), serde_json::json!(["claude"]));
+    let agents_md = fs::read_to_string(site_dir.join("AGENTS.md")).unwrap();
+    assert!(!agents_md.contains("No coding agent is set up yet"));
+    assert!(agents_md.contains("`.claude/settings.json`"));
+}
+
+#[test]
+fn test_init_deploy_target_none_defers_deploy_setup() {
+    let tmp = TempDir::new().unwrap();
+    page_cmd()
+        .args([
+            "init",
+            "later",
+            "--title",
+            "Later",
+            "--description",
+            "",
+            "--deploy-target",
+            "none",
+            "--collections",
+            "posts",
+            "--agents",
+            "claude",
+        ])
+        .current_dir(tmp.path())
+        .assert()
+        .success();
+    let site_dir = tmp.path().join("later");
+    let config = fs::read_to_string(site_dir.join("seite.toml")).unwrap();
+    assert!(config.contains("target = \"none\""), "{config}");
+    assert!(!site_dir.join(".github").exists());
+    assert!(!site_dir.join("netlify.toml").exists());
+
+    page_cmd()
+        .arg("build")
+        .current_dir(&site_dir)
+        .assert()
+        .success();
+    // `none` isn't a host to name explicitly.
+    page_cmd()
+        .args(["deploy", "--dry-run", "--target", "none"])
+        .current_dir(&site_dir)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("`none` isn't a host to deploy to"));
+    // Deploying asks for a host instead of guessing one.
+    page_cmd()
+        .args(["deploy", "--dry-run"])
+        .current_dir(&site_dir)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "seite deploy --setup --target <github-pages|cloudflare|netlify>",
+        ));
+    // `seite upgrade` doesn't invent a workflow for it.
+    page_cmd()
+        .args(["upgrade", "--yes"])
+        .current_dir(&site_dir)
+        .assert()
+        .success();
+    assert!(!site_dir.join(".github").exists());
+}
+
+#[test]
+fn test_init_mcp_without_agents_is_ignored() {
+    let tmp = TempDir::new().unwrap();
+    let (ok, doc) = run_json(
+        tmp.path(),
+        &[
+            "init",
+            "nomcp",
+            "--deploy-target",
+            "none",
+            "--collections",
+            "posts",
+            "--agents",
+            "none",
+            "--mcp",
+        ],
+    );
+    assert!(ok, "{doc}");
+    assert_eq!(doc["data"]["mcp"], false);
+    assert_eq!(doc["data"]["agents"], serde_json::json!([]));
+    assert!(!tmp.path().join("nomcp/.mcp.json").exists());
+}
+
+#[test]
+fn test_init_deploy_target_unknown_lists_none() {
+    let tmp = TempDir::new().unwrap();
+    page_cmd()
+        .args([
+            "init",
+            "site",
+            "--deploy-target",
+            "vercel",
+            "--collections",
+            "posts",
+        ])
+        .current_dir(tmp.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "Valid targets: github-pages, cloudflare, netlify, none",
+        ));
+}
+
+#[test]
 fn test_init_agents_unknown_errors() {
     let tmp = TempDir::new().unwrap();
     page_cmd()

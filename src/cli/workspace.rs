@@ -54,7 +54,8 @@ pub struct WorkspaceAddArgs {
     pub collections: Option<String>,
 
     /// Coding agents to set the site up for (comma-separated:
-    /// claude,codex,opencode,cursor,gemini,copilot, or all). Default: all
+    /// claude,codex,opencode,cursor,gemini,copilot,antigravity, all, or none
+    /// for AGENTS.md only). Default: all
     #[arg(long, value_name = "LIST")]
     pub agents: Option<String>,
 
@@ -261,7 +262,10 @@ target = "github-pages"
     // matches what `seite upgrade` gives one without it (and a later
     // `seite upgrade --check` finds nothing to do).
     let config = crate::config::SiteConfig::load(&site_dir.join("seite.toml"))?;
-    write_agent_setup(&site_dir, &config, &agents, args.mcp)?;
+    if args.mcp && agents.is_empty() {
+        human::warning("--mcp ignored: no coding agent is set up");
+    }
+    write_agent_setup(&site_dir, &config, &agents, args.mcp && !agents.is_empty())?;
 
     // Append site entry to workspace config
     let site_entry = format!(
@@ -279,14 +283,20 @@ path = "{}"
     human::success(&format!("Added site '{}' at {}", args.name, site_path));
     human::info(&format!("  Collections: {collections_str}"));
     human::info(&format!("  Config: {}/seite.toml", site_path));
-    human::info(&format!(
-        "  Set up for {} (see {site_path}/AGENTS.md); open your coding agent in {site_path}/",
-        agents
-            .iter()
-            .map(|a| a.label())
-            .collect::<Vec<_>>()
-            .join(", ")
-    ));
+    if agents.is_empty() {
+        human::info(&format!(
+            "  No coding agent set up ({site_path}/AGENTS.md only); add one with `seite upgrade --agents <list>` in {site_path}/"
+        ));
+    } else {
+        human::info(&format!(
+            "  Set up for {} (see {site_path}/AGENTS.md); open your coding agent in {site_path}/",
+            agents
+                .iter()
+                .map(|a| a.label())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
 
     Ok(())
 }

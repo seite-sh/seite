@@ -81,6 +81,18 @@ pub fn run(args: &HooksArgs) -> anyhow::Result<()> {
             "No seite.toml found in current directory. Run this from a seite project root."
         );
     }
+    let flag = match &args.command {
+        HooksCommand::Status { agents }
+        | HooksCommand::On { agents, .. }
+        | HooksCommand::Off { agents, .. } => agents.as_deref(),
+    };
+    // `seite init` with no agent selected: nothing to report or change, and
+    // no agent's files should appear unasked.
+    if resolve_agents(&root, flag)?.is_empty() {
+        human::info(&harness::no_agents_hint());
+        crate::output::json::set_data(json!({ "agents": [] }));
+        return Ok(());
+    }
     match &args.command {
         HooksCommand::Status { agents } => {
             let agents = resolve_agents(&root, agents.as_deref())?;
@@ -138,16 +150,18 @@ fn on_off(b: bool) -> &'static str {
 }
 
 /// `--agents`, else the project's stored selection, else the agents seite
-/// 0.20 set up (projects from before the selection was stored).
+/// 0.20 set up (projects from before the selection was stored). A project set
+/// up with no agent resolves to the agents it has hooks recorded for (a later
+/// `seite hooks on --agents …`), usually none.
 fn resolve_agents(root: &Path, flag: Option<&str>) -> anyhow::Result<Vec<Agent>> {
     if let Some(list) = flag {
         return harness::parse_agent_list(list);
     }
-    Ok(meta::load(root)
-        .and_then(|m| m.agents)
-        .map(|ids| harness::from_ids(&ids))
-        .filter(|a| !a.is_empty())
-        .unwrap_or_else(|| Agent::LEGACY_DEFAULT.to_vec()))
+    Ok(match harness::stored_selection(root) {
+        Some(agents) if agents.is_empty() => harness::agents_with_recorded_hooks(root),
+        Some(agents) => agents,
+        None => Agent::LEGACY_DEFAULT.to_vec(),
+    })
 }
 
 /// `(stop, post_edit)` hook state per agent.

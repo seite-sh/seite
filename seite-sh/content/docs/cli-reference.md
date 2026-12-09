@@ -69,7 +69,7 @@ seite init <name> [options]
 |------|-------------|
 | `--title` | Site title |
 | `--description` | Site description |
-| `--deploy-target` | `github-pages`, `cloudflare`, or `netlify` |
+| `--deploy-target` | `github-pages`, `cloudflare`, `netlify`, or `none` (decide later: no CI workflow is written, and `seite deploy` asks you to run `seite deploy --setup --target <host>` first) |
 | `--collections` | Comma-separated presets: `posts,docs,pages,changelog,roadmap,trust` |
 | `--trust-company` | With the `trust` collection: company name (defaults to `--title`) |
 | `--trust-frameworks` | With `trust`: comma-separated `soc2,iso27001,gdpr,hipaa,pci-dss,ccpa,soc3` |
@@ -77,7 +77,7 @@ seite init <name> [options]
 | `--contact-provider` | Contact form provider: `formspree`, `web3forms`, `netlify`, `hubspot`, `typeform` (see [Contact forms](/docs/contact-forms)) |
 | `--contact-endpoint` | Contact form endpoint or form ID for that provider |
 | `--theme` | Starter theme: `default`, `docs`, `landing`, or `blank` (for designing your own). Default: `docs` for a docs-only site, `default` otherwise. Gallery themes are applied later with `seite theme apply <name>` |
-| `--agents` | Coding agents to set up: `claude,codex,opencode,cursor,gemini,copilot,antigravity` or `all` (default: all; the interactive picker preselects the agents installed on your machine) |
+| `--agents` | Coding agents to set up: `claude,codex,opencode,cursor,gemini,copilot,antigravity`, `all`, or `none` (`AGENTS.md` only; add agents later with `seite upgrade --agents`). Default: all; the interactive picker preselects the agents installed on your machine, and unticking them all is the same as `none` |
 | `--mcp` | Also add the seite MCP server to each agent's config (off by default: coding agents use the CLI) |
 
 `seite.toml` gets `[site] timezone` set to the system's IANA time zone (from `TZ` — empty means UTC; a POSIX rule such as `CET-1CEST` is not an IANA name — else the OS setting; `seite workspace add` does the same), so "today" for scheduled posts is the same on every machine and in CI; when no zone can be detected, the line is written commented out.
@@ -539,7 +539,7 @@ seite hooks on [--agents <list>] [--tier stop|post-edit|all]
 seite hooks off [--agents <list>] [--tier stop|post-edit|all]
 ```
 
-`--agents` defaults to the project's agents, `--tier` to `all` (OpenCode's plugin holds both tiers, so it only takes `all`). `on` installs the hooks and records each tier in `.seite/config.json` (`hooks_installed`: `<agent>` for the turn-end tier, `<agent>:post-edit` for the after-edit tier). `off` removes only hook entries whose command is one seite generated (your other hooks stay; an edited OpenCode plugin is kept with a warning) and keeps the record, so `seite upgrade` doesn't add them back. `status` reads the config files and reports installed, missing, or partial per agent; with `--json`, `data.agents` lists `{agent, file, stop, post_edit}`.
+`--agents` defaults to the project's agents (on a site set up with `--agents none`, the agents it has hooks recorded for, usually none), `--tier` to `all` (OpenCode's plugin holds both tiers, so it only takes `all`). `on` installs the hooks and records each tier in `.seite/config.json` (`hooks_installed`: `<agent>` for the turn-end tier, `<agent>:post-edit` for the after-edit tier). `off` removes only hook entries whose command is one seite generated (your other hooks stay; an edited OpenCode plugin is kept with a warning) and keeps the record, so `seite upgrade` doesn't add them back. `status` reads the config files and reports installed, missing, or partial per agent; with `--json`, `data.agents` lists `{agent, file, stop, post_edit}`.
 
 ## seite skill
 
@@ -563,7 +563,7 @@ Known packs:
 
 `seomachine` is pinned: seite downloads each file from one exact upstream commit (the pin is compiled into the binary together with a SHA-256 for every file) and verifies every hash before writing anything. A mismatch or failed download aborts the install with nothing written. `seite skill update seomachine` moves to the pin of the seite you are running, never to upstream `main`; the pin changes only when seite is released. SEOMachine is MIT-licensed (copyright Castos and SEO Machine Contributors), which permits this redistribution; its licence file stays upstream.
 
-Per agent, `--agents` (default: the agents in `.seite/config.json`, else all; `update` reuses the agents the pack was installed for) decides where files go:
+Per agent, `--agents` (default: the agents in `.seite/config.json`, else all; a site set up with `--agents none` needs `--agents`; `update` reuses the agents the pack was installed for) decides where files go:
 
 - Skills (`SKILL.md`) go to each selected agent's skills directory: `.claude/skills/` for Claude Code with the full frontmatter, `.agents/skills/` for Codex, OpenCode, Cursor, Antigravity CLI, Gemini CLI, and Copilot with `name` and `description` only.
 - Subagents (`.claude/agents/`) and slash commands (`.claude/commands/`) are Claude Code-only and installed only when `claude` is selected; for other agents seite says so and the generated AGENTS.md section lists which agents got the pack.

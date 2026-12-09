@@ -24,6 +24,8 @@ Most static site generators leave deployment as an exercise for the reader. seit
 
 All three are free for static sites. You can switch targets anytime by changing one line in `seite.toml`.
 
+Not sure yet? Pick **none (decide later)** at `seite init` (or pass `--deploy-target none`). seite writes `target = "none"` and no CI workflow, and `seite deploy` stops with a hint until you run `seite deploy --setup --target <github-pages|cloudflare|netlify>`, which sets the target and writes the workflow or `netlify.toml`.
+
 ## Configuration
 
 Set the deploy target in `seite.toml`:

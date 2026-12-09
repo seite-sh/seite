@@ -298,7 +298,10 @@ fn workflow_schedule(root: &Path) -> WorkflowSchedule {
     if !config.build.schedule {
         return WorkflowSchedule::Done;
     }
-    let current = crate::deploy::generate_workflow(&config);
+    // No deploy target chosen: a workflow there is the user's own.
+    let Some(current) = crate::deploy::generate_workflow(&config) else {
+        return WorkflowSchedule::Done;
+    };
     // Generated, give or take the config-dependent parts (cron, Tailwind
     // CI trust).
     if crate::deploy::workflow_core(&existing) == crate::deploy::workflow_core(&current) {
@@ -503,8 +506,9 @@ pub fn ci_tailwind_trust_plan(root: &Path, config: &crate::config::SiteConfig) -
     let workflow = root.join(".github/workflows/deploy.yml");
     if let Ok(existing) = fs::read_to_string(&workflow) {
         if !existing.contains(env) {
-            let generated = crate::deploy::workflow_core(&existing)
-                == crate::deploy::workflow_core(&crate::deploy::generate_workflow(config));
+            let generated = crate::deploy::generate_workflow(config).is_some_and(|w| {
+                crate::deploy::workflow_core(&existing) == crate::deploy::workflow_core(&w)
+            });
             let run = crate::deploy::WORKFLOW_BUILD_RUN;
             if generated && existing.contains(run) {
                 plan.push(CiTrust::Update {
@@ -3011,24 +3015,17 @@ fn check_deploy_workflows(root: &Path) -> Vec<UpgradeAction> {
     if workflow_path.exists() {
         let content = fs::read_to_string(&workflow_path).unwrap_or_default();
         if content.contains("cargo install --path .") {
-            let new_workflow = match &config.deploy.target {
-                crate::config::DeployTarget::GithubPages => {
-                    crate::deploy::generate_github_actions_workflow(&config)
-                }
-                crate::config::DeployTarget::Cloudflare => {
-                    crate::deploy::generate_cloudflare_workflow(&config)
-                }
-                crate::config::DeployTarget::Netlify => {
-                    crate::deploy::generate_netlify_workflow(&config)
-                }
-            };
-            actions.push(UpgradeAction::Create {
-                path: workflow_path,
-                content: new_workflow,
-                description:
-                    ".github/workflows/deploy.yml (use shell installer instead of cargo install)"
-                        .into(),
-            });
+            // A workflow with no deploy target chosen is the user's own.
+            let new_workflow = crate::deploy::generate_workflow(&config);
+            if let Some(new_workflow) = new_workflow {
+                actions.push(UpgradeAction::Create {
+                    path: workflow_path,
+                    content: new_workflow,
+                    description:
+                        ".github/workflows/deploy.yml (use shell installer instead of cargo install)"
+                            .into(),
+                });
+            }
         }
     }
 
@@ -3334,24 +3331,17 @@ fn check_deploy_version_unpinning(root: &Path) -> Vec<UpgradeAction> {
     if workflow_path.exists() {
         let content = fs::read_to_string(&workflow_path).unwrap_or_default();
         if content.contains("VERSION=") {
-            let new_workflow = match &config.deploy.target {
-                crate::config::DeployTarget::GithubPages => {
-                    crate::deploy::generate_github_actions_workflow(&config)
-                }
-                crate::config::DeployTarget::Cloudflare => {
-                    crate::deploy::generate_cloudflare_workflow(&config)
-                }
-                crate::config::DeployTarget::Netlify => {
-                    crate::deploy::generate_netlify_workflow(&config)
-                }
-            };
-            actions.push(UpgradeAction::Create {
-                path: workflow_path,
-                content: new_workflow,
-                description:
-                    ".github/workflows/deploy.yml (removed VERSION pin, now installs latest)"
-                        .into(),
-            });
+            // A workflow with no deploy target chosen is the user's own.
+            let new_workflow = crate::deploy::generate_workflow(&config);
+            if let Some(new_workflow) = new_workflow {
+                actions.push(UpgradeAction::Create {
+                    path: workflow_path,
+                    content: new_workflow,
+                    description:
+                        ".github/workflows/deploy.yml (removed VERSION pin, now installs latest)"
+                            .into(),
+                });
+            }
         }
     }
 
@@ -3384,7 +3374,7 @@ fn check_subdomain_workflow(root: &Path) -> Vec<UpgradeAction> {
     // Only relevant for Cloudflare/Netlify (GitHub Pages can't do multi-project)
     let is_github_pages = matches!(
         config.deploy.target,
-        crate::config::DeployTarget::GithubPages
+        crate::config::DeployTarget::GithubPages | crate::config::DeployTarget::Undecided
     );
     if is_github_pages {
         return vec![];
@@ -3429,7 +3419,9 @@ fn check_subdomain_workflow(root: &Path) -> Vec<UpgradeAction> {
             crate::deploy::generate_cloudflare_workflow(&config)
         }
         crate::config::DeployTarget::Netlify => crate::deploy::generate_netlify_workflow(&config),
-        crate::config::DeployTarget::GithubPages => unreachable!(),
+        crate::config::DeployTarget::GithubPages | crate::config::DeployTarget::Undecided => {
+            unreachable!()
+        }
     };
 
     vec![UpgradeAction::Create {
@@ -4162,10 +4154,10 @@ mod ci_trust_tests {
                 .clone()
                 .try_into()
                 .unwrap();
-            let with = crate::deploy::generate_workflow(&config);
+            let with = crate::deploy::generate_workflow(&config).unwrap();
             assert!(with.contains(crate::deploy::TAILWIND_TRUST_ENV), "{with}");
             config.build.tailwind = None;
-            let without = crate::deploy::generate_workflow(&config);
+            let without = crate::deploy::generate_workflow(&config).unwrap();
             assert!(!without.contains("SEITE_TRUST_PROJECT"));
             assert_eq!(
                 crate::deploy::workflow_core(&with),
@@ -4184,8 +4176,9 @@ mod ci_trust_tests {
         plain.build.tailwind = None;
         fs::create_dir_all(root.join(".github/workflows")).unwrap();
         // Generated before Tailwind, without the cron: still "generated".
-        let old =
-            crate::deploy::generate_workflow(&plain).replace(crate::deploy::SCHEDULE_TRIGGER, "");
+        let old = crate::deploy::generate_workflow(&plain)
+            .unwrap()
+            .replace(crate::deploy::SCHEDULE_TRIGGER, "");
         fs::write(root.join(".github/workflows/deploy.yml"), &old).unwrap();
         fs::write(
             root.join("netlify.toml"),

@@ -88,6 +88,16 @@ pub fn run(args: &DeployArgs, site_filter: Option<&str>) -> anyhow::Result<()> {
     let mut paths = config.resolve_paths(&cwd);
 
     let target_str = resolve_target_str(args, &config);
+    // `[deploy] target = "none"` ("decide later" at `seite init`): every mode
+    // below needs a host, so ask for one instead of guessing.
+    if target_str == DeployTarget::Undecided.as_str() {
+        let message = if args.target.is_some() {
+            "`none` isn't a host to deploy to. Pass `--target github-pages`, `cloudflare` or `netlify`.".to_string()
+        } else {
+            deploy::NO_DEPLOY_TARGET_HINT.to_string()
+        };
+        return Err(PageError::Deploy(message).into());
+    }
 
     // --- Domain setup mode ---
     if let Some(ref domain) = args.domain {
@@ -486,6 +496,8 @@ fn run_domain_setup(
         DeployTarget::GithubPages => {
             human::info("CNAME file will be auto-generated during deploy");
         }
+        // `run` refuses `none` before domain setup.
+        DeployTarget::Undecided => {}
     }
 
     Ok(())
@@ -1084,11 +1096,7 @@ fn confirm_side_effect(question: &str) -> bool {
 fn resolve_target_str(args: &DeployArgs, config: &SiteConfig) -> String {
     args.target
         .clone()
-        .unwrap_or_else(|| match &config.deploy.target {
-            DeployTarget::GithubPages => "github-pages".to_string(),
-            DeployTarget::Cloudflare => "cloudflare".to_string(),
-            DeployTarget::Netlify => "netlify".to_string(),
-        })
+        .unwrap_or_else(|| config.deploy.target.as_str().to_string())
 }
 
 fn resolve_cloudflare_project(

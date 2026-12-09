@@ -22,6 +22,12 @@ ignore = [
     # serde_yaml_ng; no safe upgrade exists. Moving to a safe-Rust YAML crate
     # (e.g. serde-saphyr) is a separate change.
     "RUSTSEC-2024-0449",
+    # chrono, chrono-tz and chrono-tz-build are flagged unmaintained (no
+    # vulnerability). chrono is also pulled in by tera; moving dates and
+    # timezones to another crate (e.g. jiff) is a separate change.
+    "RUSTSEC-2026-0543",
+    "RUSTSEC-2026-0555",
+    "RUSTSEC-2026-0559",
 ]
 
 [licenses]

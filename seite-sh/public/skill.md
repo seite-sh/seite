@@ -70,7 +70,8 @@ cd mysite
 Without a terminal, `--deploy-target` is required; the other flags have defaults (title from the
 directory name, collections `posts,pages`, all seven agents for `--agents`; add `--mcp` to wire in the
 MCP server). Available collections: `posts`, `docs`, `pages`,
-`changelog`, `roadmap`, `trust`. Deploy targets: `github-pages`, `cloudflare`, `netlify`.
+`changelog`, `roadmap`, `trust`. Deploy targets: `github-pages`, `cloudflare`, `netlify`, or `none` to decide later
+(`seite deploy --setup --target <host>` sets one up). `--agents none` writes `AGENTS.md` only.
 
 ---
 

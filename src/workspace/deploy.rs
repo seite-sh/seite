@@ -38,6 +38,17 @@ pub fn deploy_workspace(
     // would replace a live site. Refuse before deploying anything.
     for ws_site in &sites {
         let (config, paths) = load_site_in_workspace(ws_root, ws_site)?;
+        // No host chosen yet ("decide later" at init): refuse before any
+        // site deploys, not halfway through.
+        if config.deploy.target == DeployTarget::Undecided {
+            // Workspace deploys take neither `--setup` nor `--target`, so
+            // the standalone hint would loop: name the file to edit instead.
+            return Err(PageError::Deploy(format!(
+                "site '{}' has no deploy target yet. Set `target` under `[deploy]` in {}/seite.toml to github-pages, cloudflare or netlify (the docs at https://seite.sh/docs/deployment cover each host's CI setup).",
+                ws_site.name, ws_site.path
+            ))
+            .into());
+        }
         if !matches!(config.deploy.target, DeployTarget::GithubPages) {
             continue;
         }
@@ -66,11 +77,7 @@ pub fn deploy_workspace(
 
         let (config, paths) = load_site_in_workspace(ws_root, ws_site)?;
 
-        let target_str = match &config.deploy.target {
-            DeployTarget::GithubPages => "github-pages",
-            DeployTarget::Cloudflare => "cloudflare",
-            DeployTarget::Netlify => "netlify",
-        };
+        let target_str = config.deploy.target.as_str();
 
         // --- Dry run ---
         if opts.dry_run {
