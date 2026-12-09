@@ -262,7 +262,10 @@ target = "github-pages"
     // matches what `seite upgrade` gives one without it (and a later
     // `seite upgrade --check` finds nothing to do).
     let config = crate::config::SiteConfig::load(&site_dir.join("seite.toml"))?;
-    write_agent_setup(&site_dir, &config, &agents, args.mcp)?;
+    if args.mcp && agents.is_empty() {
+        human::warning("--mcp ignored: no coding agent is set up");
+    }
+    write_agent_setup(&site_dir, &config, &agents, args.mcp && !agents.is_empty())?;
 
     // Append site entry to workspace config
     let site_entry = format!(

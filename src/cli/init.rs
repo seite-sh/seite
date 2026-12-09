@@ -151,6 +151,11 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
 
     // Coding agents to generate config for (AGENTS.md is always written).
     let agents = harness::resolve_init_agents(args.agents.as_deref())?;
+    // MCP config is per agent: with none set up there is nowhere to write it.
+    let mcp = args.mcp && !agents.is_empty();
+    if args.mcp && !mcp {
+        human::warning("--mcp ignored: no coding agent is set up (add one later with `seite upgrade --agents <list> --mcp`)");
+    }
 
     let root = PathBuf::from(&name);
     if root.exists() {
@@ -451,7 +456,7 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
     // `seite` skill (plus the CLAUDE.md/GEMINI.md `@AGENTS.md` shims), and
     // with --mcp the MCP server config.
     let features = SiteFeatures::from_config(&config);
-    harness::write_plan(&root, &agents, features, args.mcp)?;
+    harness::write_plan(&root, &agents, features, mcp)?;
 
     // Version-matched docs the agent reads locally (.seite/docs/).
     harness::write_local_docs(&root)?;
@@ -466,7 +471,7 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
             &collections,
             trust_opts.as_ref().map(|o| o.company.as_str()),
             &agents,
-            args.mcp,
+            mcp,
         ),
     )?;
 
@@ -534,7 +539,7 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
         "theme": starter.name,
         "contact": config.contact.is_some(),
         "agents": harness::to_ids(&agents),
-        "mcp": args.mcp,
+        "mcp": mcp,
     }));
 
     Ok(())

@@ -594,6 +594,26 @@ fn test_init_agents_none_writes_agents_md_only() {
     for absent in [".claude", ".codex", ".cursor", ".gemini", ".opencode"] {
         assert!(!site_dir.join(absent).exists(), "{absent} should not exist");
     }
+    // Hooks installed on request are then the ones status/off act on.
+    page_cmd()
+        .args(["hooks", "on", "--agents", "claude"])
+        .current_dir(&site_dir)
+        .assert()
+        .success();
+    page_cmd()
+        .args(["hooks", "status"])
+        .current_dir(&site_dir)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Claude Code"))
+        .stdout(predicate::str::contains("Codex").not());
+    page_cmd()
+        .args(["hooks", "off"])
+        .current_dir(&site_dir)
+        .assert()
+        .success();
+    let settings = fs::read_to_string(site_dir.join(".claude/settings.json")).unwrap();
+    assert!(!settings.contains("seite check"), "{settings}");
     page_cmd()
         .args(["upgrade", "--agents", "claude", "--yes"])
         .current_dir(&site_dir)
@@ -638,6 +658,13 @@ fn test_init_deploy_target_none_defers_deploy_setup() {
         .current_dir(&site_dir)
         .assert()
         .success();
+    // `none` isn't a host to name explicitly.
+    page_cmd()
+        .args(["deploy", "--dry-run", "--target", "none"])
+        .current_dir(&site_dir)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("`none` isn't a host to deploy to"));
     // Deploying asks for a host instead of guessing one.
     page_cmd()
         .args(["deploy", "--dry-run"])
@@ -654,6 +681,29 @@ fn test_init_deploy_target_none_defers_deploy_setup() {
         .assert()
         .success();
     assert!(!site_dir.join(".github").exists());
+}
+
+#[test]
+fn test_init_mcp_without_agents_is_ignored() {
+    let tmp = TempDir::new().unwrap();
+    let (ok, doc) = run_json(
+        tmp.path(),
+        &[
+            "init",
+            "nomcp",
+            "--deploy-target",
+            "none",
+            "--collections",
+            "posts",
+            "--agents",
+            "none",
+            "--mcp",
+        ],
+    );
+    assert!(ok, "{doc}");
+    assert_eq!(doc["data"]["mcp"], false);
+    assert_eq!(doc["data"]["agents"], serde_json::json!([]));
+    assert!(!tmp.path().join("nomcp/.mcp.json").exists());
 }
 
 #[test]

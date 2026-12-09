@@ -387,7 +387,12 @@ fn run_install_impeccable(agents_flag: Option<&str>) -> anyhow::Result<()> {
         Some(flag) => Some(crate::cli::harness::to_ids(
             &crate::cli::harness::parse_agent_list(flag)?,
         )),
-        None => crate::meta::load(&root).and_then(|m| m.agents),
+        None => {
+            if crate::cli::harness::stored_selection(&root).is_some_and(|a| a.is_empty()) {
+                anyhow::bail!("{}", crate::cli::harness::no_agents_hint());
+            }
+            crate::meta::load(&root).and_then(|m| m.agents)
+        }
     };
     let providers = impeccable_providers(agents.as_deref());
     let args = impeccable_install_args(&providers);
@@ -1171,7 +1176,8 @@ fn run_install(
 }
 
 /// Which coding agents a pack install targets: `--agents`, else the agents
-/// the pack was installed for, else `.seite/config.json`, else all.
+/// the pack was installed for, else `.seite/config.json`, else all. A project
+/// set up with no agent needs `--agents`.
 fn resolve_agents(
     root: &Path,
     flag: Option<&str>,
@@ -1184,13 +1190,13 @@ fn resolve_agents(
     if !recorded.is_empty() {
         return Ok(recorded);
     }
-    if let Some(ids) = crate::meta::load(root).and_then(|m| m.agents) {
-        let configured = crate::cli::harness::from_ids(&ids);
-        if !configured.is_empty() {
-            return Ok(configured);
+    match crate::cli::harness::stored_selection(root) {
+        Some(configured) if configured.is_empty() => {
+            anyhow::bail!("{}", crate::cli::harness::no_agents_hint())
         }
+        Some(configured) => Ok(configured),
+        None => Ok(Agent::ALL.to_vec()),
     }
-    Ok(Agent::ALL.to_vec())
 }
 
 /// Reduce a SKILL.md frontmatter to `name` and `description`, the portable
@@ -3431,6 +3437,37 @@ private = true
             vec![Agent::Claude]
         );
         assert!(resolve_agents(tmp.path(), Some("nope"), &[]).is_err());
+
+        // Set up with no agent: needs --agents rather than installing for all.
+        crate::meta::write(
+            tmp.path(),
+            &crate::meta::PageMeta {
+                agents: Some(vec![]),
+                ..crate::meta::PageMeta::current()
+            },
+        )
+        .unwrap();
+        let err = resolve_agents(tmp.path(), None, &[])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("No coding agent is set up"), "{err}");
+        assert_eq!(
+            resolve_agents(tmp.path(), Some("cursor"), &[]).unwrap(),
+            vec![Agent::Cursor]
+        );
+        // Only ids this seite doesn't know (a newer seite): as if unrecorded.
+        crate::meta::write(
+            tmp.path(),
+            &crate::meta::PageMeta {
+                agents: Some(vec!["aider".into()]),
+                ..crate::meta::PageMeta::current()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            resolve_agents(tmp.path(), None, &[]).unwrap(),
+            Agent::ALL.to_vec()
+        );
     }
 
     // --- hardening: the manifest is repository-controlled input ---

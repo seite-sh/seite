@@ -41,6 +41,8 @@ pub struct DirectiveInputs {
     pub active_theme: String,
     /// An `impeccable` skill folder exists for some agent.
     pub impeccable_installed: bool,
+    /// `seite init` set up no coding agent (nothing to install a skill for).
+    pub no_agents: bool,
     /// `seite.toml` exists but failed to load.
     pub config_error: Option<String>,
     /// `[build] schedule = true` without a `[site] timezone`.
@@ -113,7 +115,7 @@ pub fn compute_directives(inputs: &DirectiveInputs) -> Vec<Directive> {
         });
     }
     let plain_theme = inputs.active_theme == "custom" || inputs.active_theme == "default";
-    if plain_theme && !inputs.impeccable_installed {
+    if plain_theme && !inputs.impeccable_installed && !inputs.no_agents {
         out.push(Directive {
             name: "ADDON_SUGGESTION",
             message: "optional: for design work on templates/base.html, `seite skill install impeccable` adds design skills (suggest it to the user; don't install unasked)".into(),
@@ -334,6 +336,7 @@ fn gather(state: &ServerState, version: &str) -> Value {
         has_stop_hook: !hooks.is_empty(),
         active_theme: active_theme.clone(),
         impeccable_installed: impeccable,
+        no_agents: crate::cli::harness::stored_selection(root).is_some_and(|a| a.is_empty()),
         config_error: state.config_error.clone(),
         schedule_without_timezone: state
             .config
@@ -557,6 +560,7 @@ mod tests {
             has_stop_hook: true,
             active_theme: "dark".into(),
             impeccable_installed: false,
+            no_agents: false,
             config_error: None,
             schedule_without_timezone: false,
             dev_build_errors: None,
@@ -637,6 +641,10 @@ mod tests {
         inputs.active_theme = "brutalist".into();
         inputs.impeccable_installed = false;
         assert!(compute_directives(&inputs).is_empty());
+        // No coding agent set up: nothing to install a skill for.
+        inputs.active_theme = "default".into();
+        inputs.no_agents = true;
+        assert!(compute_directives(&inputs).is_empty());
     }
 
     #[test]
@@ -647,6 +655,7 @@ mod tests {
             has_stop_hook: false,
             active_theme: "custom".into(),
             impeccable_installed: false,
+            no_agents: false,
             config_error: Some("Failed to load seite.toml: bad\nmore".into()),
             schedule_without_timezone: false,
             dev_build_errors: None,

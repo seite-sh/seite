@@ -91,7 +91,12 @@ pub fn run(args: &DeployArgs, site_filter: Option<&str>) -> anyhow::Result<()> {
     // `[deploy] target = "none"` ("decide later" at `seite init`): every mode
     // below needs a host, so ask for one instead of guessing.
     if target_str == DeployTarget::Undecided.as_str() {
-        return Err(PageError::Deploy(deploy::NO_DEPLOY_TARGET_HINT.into()).into());
+        let message = if args.target.is_some() {
+            "`none` isn't a host to deploy to. Pass `--target github-pages`, `cloudflare` or `netlify`.".to_string()
+        } else {
+            deploy::NO_DEPLOY_TARGET_HINT.to_string()
+        };
+        return Err(PageError::Deploy(message).into());
     }
 
     // --- Domain setup mode ---
