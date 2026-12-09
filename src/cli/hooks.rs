@@ -81,6 +81,21 @@ pub fn run(args: &HooksArgs) -> anyhow::Result<()> {
             "No seite.toml found in current directory. Run this from a seite project root."
         );
     }
+    let flag = match &args.command {
+        HooksCommand::Status { agents }
+        | HooksCommand::On { agents, .. }
+        | HooksCommand::Off { agents, .. } => agents.as_deref(),
+    };
+    // `seite init` with no agent selected: nothing to report or change, and
+    // no agent's files should appear unasked.
+    if resolve_agents(&root, flag)?.is_empty() {
+        human::info(&format!(
+            "No coding agent is set up for this site. Pass `--agents <list>`, or add agents with `seite upgrade --agents <{}>`.",
+            harness::all_ids().replace(", ", "|")
+        ));
+        crate::output::json::set_data(json!({ "agents": [] }));
+        return Ok(());
+    }
     match &args.command {
         HooksCommand::Status { agents } => {
             let agents = resolve_agents(&root, agents.as_deref())?;
@@ -137,8 +152,9 @@ fn on_off(b: bool) -> &'static str {
     }
 }
 
-/// `--agents`, else the project's stored selection, else the agents seite
-/// 0.20 set up (projects from before the selection was stored).
+/// `--agents`, else the project's stored selection (empty when `seite init`
+/// set up no agent), else the agents seite 0.20 set up (projects from before
+/// the selection was stored).
 fn resolve_agents(root: &Path, flag: Option<&str>) -> anyhow::Result<Vec<Agent>> {
     if let Some(list) = flag {
         return harness::parse_agent_list(list);
@@ -146,7 +162,6 @@ fn resolve_agents(root: &Path, flag: Option<&str>) -> anyhow::Result<Vec<Agent>>
     Ok(meta::load(root)
         .and_then(|m| m.agents)
         .map(|ids| harness::from_ids(&ids))
-        .filter(|a| !a.is_empty())
         .unwrap_or_else(|| Agent::LEGACY_DEFAULT.to_vec()))
 }
 

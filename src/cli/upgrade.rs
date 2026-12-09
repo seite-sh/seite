@@ -3019,12 +3019,12 @@ fn check_deploy_workflows(root: &Path) -> Vec<UpgradeAction> {
             let new_workflow = crate::deploy::generate_workflow(&config);
             if let Some(new_workflow) = new_workflow {
                 actions.push(UpgradeAction::Create {
-                path: workflow_path,
-                content: new_workflow,
-                description:
-                    ".github/workflows/deploy.yml (use shell installer instead of cargo install)"
-                        .into(),
-            });
+                    path: workflow_path,
+                    content: new_workflow,
+                    description:
+                        ".github/workflows/deploy.yml (use shell installer instead of cargo install)"
+                            .into(),
+                });
             }
         }
     }

@@ -92,7 +92,7 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
         "github-pages",
         "cloudflare",
         "netlify",
-        "none (decide later: no CI workflow; `seite deploy --setup` when ready)",
+        "none (decide later: no CI workflow; run seite deploy --setup when ready)",
     ];
     let deploy_target = match &args.deploy_target {
         Some(t) => {
@@ -1042,7 +1042,13 @@ fn generate_agents_md(
 
     md.push_str("## Workflow\n\n");
     md.push_str("1. Run `seite context` once per session: config, collections, theme, dev server, pending upgrades.\n");
-    md.push_str("2. Work through the `seite` skill: `/seite <command>` (Codex: `$seite <command>`), e.g. `check`, `new`, `preview`, `theme`, `deploy`.\n");
+    if agents.is_empty() {
+        // No `seite` skill yet; `seite upgrade --agents` adds it but doesn't
+        // rewrite this line, so it reads true either way.
+        md.push_str("2. Once a coding agent is set up (see Agent setup), work through the `seite` skill: `/seite <command>` (Codex: `$seite <command>`), e.g. `check`, `new`, `preview`, `theme`, `deploy`.\n");
+    } else {
+        md.push_str("2. Work through the `seite` skill: `/seite <command>` (Codex: `$seite <command>`), e.g. `check`, `new`, `preview`, `theme`, `deploy`.\n");
+    }
     md.push_str(
         "3. Reference: `.seite/docs/` (docs for this seite version, written by seite and gitignored) or `seite docs <query>`.\n\n",
     );

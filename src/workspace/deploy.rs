@@ -41,10 +41,11 @@ pub fn deploy_workspace(
         // No host chosen yet ("decide later" at init): refuse before any
         // site deploys, not halfway through.
         if config.deploy.target == DeployTarget::Undecided {
+            // Workspace deploys take neither `--setup` nor `--target`, so
+            // the standalone hint would loop: name the file to edit instead.
             return Err(PageError::Deploy(format!(
-                "site '{}': {}",
-                ws_site.name,
-                deploy::NO_DEPLOY_TARGET_HINT
+                "site '{}' has no deploy target yet. Set `target` under `[deploy]` in {}/seite.toml to github-pages, cloudflare or netlify (the docs at https://seite.sh/docs/deployment cover each host's CI setup).",
+                ws_site.name, ws_site.path
             ))
             .into());
         }

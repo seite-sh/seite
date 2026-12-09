@@ -584,6 +584,16 @@ fn test_init_agents_none_writes_agents_md_only() {
         .current_dir(&site_dir)
         .assert()
         .success();
+    // `hooks on` doesn't bring back agents the user opted out of.
+    page_cmd()
+        .args(["hooks", "on"])
+        .current_dir(&site_dir)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("No coding agent is set up"));
+    for absent in [".claude", ".codex", ".cursor", ".gemini", ".opencode"] {
+        assert!(!site_dir.join(absent).exists(), "{absent} should not exist");
+    }
     page_cmd()
         .args(["upgrade", "--agents", "claude", "--yes"])
         .current_dir(&site_dir)
