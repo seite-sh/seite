@@ -76,7 +76,7 @@ cd mysite
 ```
 
 {{% callout(type="info") %}}
-All flags are optional at a terminal: run `seite init mysite` and interactive prompts guide you through each setting. Without a terminal (CI, a coding agent, a script) pass `--deploy-target github-pages|cloudflare|netlify`; the other settings fall back to defaults. You can also add [changelog and roadmap collections](/docs/collections) later.
+All flags are optional at a terminal: run `seite init mysite` and interactive prompts guide you through each setting. Without a terminal (CI, a coding agent, a script) pass `--deploy-target github-pages|cloudflare|netlify`, or `none` to choose a host later with `seite deploy --setup --target <host>`; the other settings fall back to defaults. You can also add [changelog and roadmap collections](/docs/collections) later.
 {{% end %}}
 
 This creates the following structure:
@@ -107,7 +107,7 @@ mysite/
 └── .seite/        # Project metadata and the docs for this seite version (.seite/docs/)
 ```
 
-Without `--agents`, `seite init` sets up all seven agents (the interactive picker preselects the ones it finds on your machine). Pass `--agents claude,cursor` (any subset of `claude,codex,opencode,cursor,gemini,copilot,antigravity`) to generate only the ones you use, and `--mcp` to also wire in the MCP server; see the [CLI reference](/docs/cli-reference#seite-init).
+Without `--agents`, `seite init` sets up all seven agents (the interactive picker preselects the ones it finds on your machine). Pass `--agents claude,cursor` (any subset of `claude,codex,opencode,cursor,gemini,copilot,antigravity`) to generate only the ones you use (`--agents none` writes only `AGENTS.md`; `seite upgrade --agents` adds agents later), and `--mcp` to also wire in the MCP server; see the [CLI reference](/docs/cli-reference#seite-init).
 
 The [`seite.toml`](/docs/configuration) file controls your site's title, description, base URL, and collections. The defaults work out of the box. You can tune settings later as needed.
 

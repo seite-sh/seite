@@ -24,7 +24,8 @@ pub struct InitArgs {
     #[arg(long)]
     pub description: Option<String>,
 
-    /// Deploy target (github-pages, cloudflare, netlify); required when not interactive
+    /// Deploy target (github-pages, cloudflare, netlify, or none to decide
+    /// later); required when not interactive
     #[arg(long)]
     pub deploy_target: Option<String>,
 
@@ -53,7 +54,8 @@ pub struct InitArgs {
     pub contact_endpoint: Option<String>,
 
     /// Coding agents to set the site up for (comma-separated:
-    /// claude,codex,opencode,cursor,gemini,copilot,antigravity, or all). Default: all
+    /// claude,codex,opencode,cursor,gemini,copilot,antigravity, all, or none
+    /// for AGENTS.md only). Default: all
     #[arg(long, value_name = "LIST")]
     pub agents: Option<String>,
 
@@ -85,7 +87,13 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
         None => prompt::input("Site description", Some(""), "--description")?,
     };
 
-    const DEPLOY_TARGETS: [&str; 3] = ["github-pages", "cloudflare", "netlify"];
+    const DEPLOY_TARGETS: [&str; 4] = ["github-pages", "cloudflare", "netlify", "none"];
+    const DEPLOY_LABELS: [&str; 4] = [
+        "github-pages",
+        "cloudflare",
+        "netlify",
+        "none (decide later: no CI workflow; `seite deploy --setup` when ready)",
+    ];
     let deploy_target = match &args.deploy_target {
         Some(t) => {
             if !DEPLOY_TARGETS.contains(&t.as_str()) {
@@ -100,7 +108,7 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
             // No silent default: the target decides which CI workflow is generated.
             let selection = prompt::select(
                 "Deploy target",
-                &DEPLOY_TARGETS,
+                &DEPLOY_LABELS,
                 None,
                 "--deploy-target",
                 &DEPLOY_TARGETS,
@@ -166,6 +174,7 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
     let target = match deploy_target.as_str() {
         "cloudflare" => DeployTarget::Cloudflare,
         "netlify" => DeployTarget::Netlify,
+        "none" => DeployTarget::Undecided,
         _ => DeployTarget::GithubPages,
     };
     let mut config = crate::config::SiteConfig {
@@ -406,6 +415,8 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
             let netlify_config = crate::deploy::generate_netlify_config(&config);
             fs::write(root.join("netlify.toml"), &netlify_config)?;
         }
+        // Decide later: `seite deploy --setup --target <host>` writes these.
+        DeployTarget::Undecided => {}
     }
 
     // Scaffold trust center data files and content if trust collection is present
@@ -476,8 +487,10 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
             starter.name
         )
     });
-    if matches!(target, DeployTarget::Netlify) {
-        human::info("Deploy: netlify.toml is set up for Netlify's git builds (no GitHub Actions workflow; see https://seite.sh/docs/deployment#netlify)");
+    match target {
+        DeployTarget::Netlify => human::info("Deploy: netlify.toml is set up for Netlify's git builds (no GitHub Actions workflow; see https://seite.sh/docs/deployment#netlify)"),
+        DeployTarget::Undecided => human::info("Deploy: no target yet. When you're ready: `seite deploy --setup --target <github-pages|cloudflare|netlify>`"),
+        _ => {}
     }
     crate::human_println!();
     human::info("Next steps:");
@@ -486,19 +499,28 @@ pub fn run(args: &InitArgs) -> anyhow::Result<()> {
         "  seite serve             {} start dev server with live reload",
         console::style("←").dim()
     );
-    crate::human_println!(
-        "  seite agent             {} open your coding agent in the site (then /seite)",
-        console::style("←").dim()
-    );
+    if !agents.is_empty() {
+        crate::human_println!(
+            "  seite agent             {} open your coding agent in the site (then /seite)",
+            console::style("←").dim()
+        );
+    }
     crate::human_println!();
-    human::info(&format!(
-        "Set up for {} — see AGENTS.md → Agent setup for each agent's one-time step.",
-        agents
-            .iter()
-            .map(|a| a.label())
-            .collect::<Vec<_>>()
-            .join(", ")
-    ));
+    if agents.is_empty() {
+        human::info(&format!(
+            "No coding agent set up (AGENTS.md only). Add one any time: `seite upgrade --agents <{}>`",
+            harness::all_ids().replace(", ", "|")
+        ));
+    } else {
+        human::info(&format!(
+            "Set up for {} — see AGENTS.md → Agent setup for each agent's one-time step.",
+            agents
+                .iter()
+                .map(|a| a.label())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
 
     let root_display = std::env::current_dir()
         .map(|cwd| cwd.join(&root))

@@ -484,7 +484,7 @@ Taxonomies and related pages also weigh into `page.related` (see [Related pages]
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `target` | string | `"github-pages"` | Deploy target: `github-pages`, `cloudflare`, `netlify` |
+| `target` | string | `"github-pages"` | Deploy target: `github-pages`, `cloudflare`, `netlify`, or `none` (not chosen yet; `seite deploy --setup --target <host>` sets it) |
 | `repo` | string | auto-detected | Git repository URL (GitHub Pages) |
 | `project` | string | auto-detected | Project name (Cloudflare Pages) |
 | `domain` | string | none | Custom domain, written by `seite deploy --domain <domain>` |

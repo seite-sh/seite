@@ -8,7 +8,7 @@ seite is built so a coding agent can run a site end to end: write content, desig
 
 ## What `seite init` sets up
 
-`seite init --agents claude,codex,opencode,cursor,gemini,copilot,antigravity` (default: all; the interactive picker preselects the agents found on your machine) writes:
+`seite init --agents claude,codex,opencode,cursor,gemini,copilot,antigravity` (default: all; the interactive picker preselects the agents found on your machine; `--agents none`, or unticking every agent, writes only `AGENTS.md` and the shared rules) writes:
 
 - **`AGENTS.md`**: a compact project guide every agent reads. It covers what the site is, the layout, the collections, the content format, the hard rules, and the workflow. Claude Code and Gemini CLI read it through one-line `CLAUDE.md` / `GEMINI.md` files that import it; GitHub Copilot and Antigravity CLI read `AGENTS.md` directly.
 - **The `seite` skill**: one routed skill, `/seite <command>` (Codex: `$seite <command>`), with a short `SKILL.md` and one reference file per command in `reference/`. Claude Code reads it from `.claude/skills/seite/`; Codex, Cursor, OpenCode, Gemini CLI, GitHub Copilot, and Antigravity CLI read `.agents/skills/seite/`. OpenCode gets a `/seite` command wrapper in `.opencode/commands/`, Gemini CLI in `.gemini/commands/seite.toml`.

@@ -69,7 +69,7 @@ seite init <name> [options]
 |------|-------------|
 | `--title` | Site title |
 | `--description` | Site description |
-| `--deploy-target` | `github-pages`, `cloudflare`, or `netlify` |
+| `--deploy-target` | `github-pages`, `cloudflare`, `netlify`, or `none` (decide later: no CI workflow is written, and `seite deploy` asks you to run `seite deploy --setup --target <host>` first) |
 | `--collections` | Comma-separated presets: `posts,docs,pages,changelog,roadmap,trust` |
 | `--trust-company` | With the `trust` collection: company name (defaults to `--title`) |
 | `--trust-frameworks` | With `trust`: comma-separated `soc2,iso27001,gdpr,hipaa,pci-dss,ccpa,soc3` |
@@ -77,7 +77,7 @@ seite init <name> [options]
 | `--contact-provider` | Contact form provider: `formspree`, `web3forms`, `netlify`, `hubspot`, `typeform` (see [Contact forms](/docs/contact-forms)) |
 | `--contact-endpoint` | Contact form endpoint or form ID for that provider |
 | `--theme` | Starter theme: `default`, `docs`, `landing`, or `blank` (for designing your own). Default: `docs` for a docs-only site, `default` otherwise. Gallery themes are applied later with `seite theme apply <name>` |
-| `--agents` | Coding agents to set up: `claude,codex,opencode,cursor,gemini,copilot,antigravity` or `all` (default: all; the interactive picker preselects the agents installed on your machine) |
+| `--agents` | Coding agents to set up: `claude,codex,opencode,cursor,gemini,copilot,antigravity`, `all`, or `none` (`AGENTS.md` only; add agents later with `seite upgrade --agents`). Default: all; the interactive picker preselects the agents installed on your machine, and unticking them all is the same as `none` |
 | `--mcp` | Also add the seite MCP server to each agent's config (off by default: coding agents use the CLI) |
 
 `seite.toml` gets `[site] timezone` set to the system's IANA time zone (from `TZ` — empty means UTC; a POSIX rule such as `CET-1CEST` is not an IANA name — else the OS setting; `seite workspace add` does the same), so "today" for scheduled posts is the same on every machine and in CI; when no zone can be detected, the line is written commented out.

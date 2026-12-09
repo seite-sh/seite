@@ -38,6 +38,16 @@ pub fn deploy_workspace(
     // would replace a live site. Refuse before deploying anything.
     for ws_site in &sites {
         let (config, paths) = load_site_in_workspace(ws_root, ws_site)?;
+        // No host chosen yet ("decide later" at init): refuse before any
+        // site deploys, not halfway through.
+        if config.deploy.target == DeployTarget::Undecided {
+            return Err(PageError::Deploy(format!(
+                "site '{}': {}",
+                ws_site.name,
+                deploy::NO_DEPLOY_TARGET_HINT
+            ))
+            .into());
+        }
         if !matches!(config.deploy.target, DeployTarget::GithubPages) {
             continue;
         }
@@ -66,11 +76,7 @@ pub fn deploy_workspace(
 
         let (config, paths) = load_site_in_workspace(ws_root, ws_site)?;
 
-        let target_str = match &config.deploy.target {
-            DeployTarget::GithubPages => "github-pages",
-            DeployTarget::Cloudflare => "cloudflare",
-            DeployTarget::Netlify => "netlify",
-        };
+        let target_str = config.deploy.target.as_str();
 
         // --- Dry run ---
         if opts.dry_run {

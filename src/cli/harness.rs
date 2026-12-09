@@ -612,10 +612,15 @@ pub fn interactive_defaults(detected: &[Agent]) -> Vec<bool> {
 
 /// Resolve the agent selection for `seite init`: the `--agents` flag, else an
 /// interactive multi-select with the agents installed on this machine
-/// preselected (all when none is found), else (not interactive) every agent —
-/// so scripted runs stay deterministic.
+/// preselected (all when none is found; selecting none is allowed), else (not
+/// interactive) every agent — so scripted runs stay deterministic.
+/// `--agents none` sets up no agent.
 pub fn resolve_init_agents(flag: Option<&str>) -> anyhow::Result<Vec<Agent>> {
     if let Some(list) = flag {
+        // `--agents none`: a site with AGENTS.md only, no per-agent files.
+        if list.trim().eq_ignore_ascii_case("none") {
+            return Ok(Vec::new());
+        }
         return parse_agent_list(list);
     }
     let labels: Vec<&str> = Agent::ALL.iter().map(|a| a.label()).collect();
@@ -628,16 +633,12 @@ pub fn resolve_init_agents(flag: Option<&str>) -> anyhow::Result<Vec<Agent>> {
         vec![true; Agent::ALL.len()]
     };
     let selected = prompt::multi_select(
-        "Coding agents to set up (space toggles; detected agents preselected)",
+        "Coding agents to set up (space toggles; detected agents preselected; none is fine)",
         &labels,
         &defaults,
     )?;
-    if selected.is_empty() {
-        anyhow::bail!(
-            "select at least one coding agent (or pass --agents {})",
-            all_ids()
-        );
-    }
+    // None selected is a valid answer: the site gets AGENTS.md only, and
+    // `seite upgrade --agents <list>` adds agents later.
     Ok(selected.into_iter().map(|i| Agent::ALL[i]).collect())
 }
 
@@ -1654,6 +1655,14 @@ pub fn replace_block(content: &str, id: &str, body: &str) -> Option<String> {
 /// agent's project config and its one-time step. With `mcp`, an MCP column
 /// and the MCP approval step are added.
 pub fn mcp_setup_table(agents: &[Agent], mcp: bool) -> String {
+    if agents.is_empty() {
+        // `seite init` with no agent selected. Inside the managed block, so
+        // `seite upgrade --agents` replaces it with the table.
+        return format!(
+            "No coding agent is set up yet, so there is no `seite` skill, hooks or rules for one. Add any of {} with `seite upgrade --agents <list>`.\n",
+            all_ids()
+        );
+    }
     let mut md = if mcp {
         String::from("| Agent | Config | MCP config | One-time step |\n|---|---|---|---|\n")
     } else {
@@ -1934,6 +1943,28 @@ mod tests {
         assert!(err.contains("unknown agent 'opencod'"), "{err}");
         assert!(err.contains("did you mean 'opencode'"), "{err}");
         assert!(parse_agent_list(" , ").is_err());
+    }
+
+    #[test]
+    fn resolve_init_agents_accepts_none() {
+        assert!(resolve_init_agents(Some("none")).unwrap().is_empty());
+        assert!(resolve_init_agents(Some(" NONE ")).unwrap().is_empty());
+        assert_eq!(
+            resolve_init_agents(Some("codex")).unwrap(),
+            vec![Agent::Codex]
+        );
+        // An empty list is still a mistake, not "none".
+        assert!(resolve_init_agents(Some("")).is_err());
+    }
+
+    #[test]
+    fn mcp_setup_table_without_agents_points_to_upgrade() {
+        for mcp in [false, true] {
+            let md = mcp_setup_table(&[], mcp);
+            assert!(md.contains("No coding agent is set up yet"), "{md}");
+            assert!(md.contains("`seite upgrade --agents <list>`"), "{md}");
+            assert!(!md.contains('|'), "{md}");
+        }
     }
 
     #[test]

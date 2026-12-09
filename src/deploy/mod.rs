@@ -1762,13 +1762,19 @@ pub fn workflow_core(workflow: &str) -> String {
         .to_string()
 }
 
-/// The generated deploy workflow for the site's deploy target.
-pub fn generate_workflow(config: &SiteConfig) -> String {
-    match config.deploy.target {
+/// What to run when `[deploy] target = "none"` (chosen as "decide later" at
+/// `seite init`) and a deploy needs a host.
+pub const NO_DEPLOY_TARGET_HINT: &str = "No deploy target chosen yet. Set one up with `seite deploy --setup --target <github-pages|cloudflare|netlify>`, or deploy once with `seite deploy --target <host>`.";
+
+/// The generated deploy workflow for the site's deploy target (`None` when no
+/// target is chosen yet: seite generates no workflow for it).
+pub fn generate_workflow(config: &SiteConfig) -> Option<String> {
+    Some(match config.deploy.target {
         DeployTarget::GithubPages => generate_github_actions_workflow(config),
         DeployTarget::Cloudflare => generate_cloudflare_workflow(config),
         DeployTarget::Netlify => generate_netlify_workflow(config),
-    }
+        DeployTarget::Undecided => return None,
+    })
 }
 
 /// Generate a GitHub Actions workflow YAML for building and deploying with GitHub Pages.
@@ -2114,6 +2120,13 @@ pub fn domain_setup_instructions(
                 ],
             }
         }
+        // No host yet: nothing to point DNS at.
+        DeployTarget::Undecided => DomainSetup {
+            domain: domain.into(),
+            target: "no deploy target".into(),
+            dns_records: vec![],
+            notes: vec![NO_DEPLOY_TARGET_HINT.into()],
+        },
     }
 }
 
@@ -3853,6 +3866,41 @@ target = "github-pages"
 
         let result = std::fs::read_to_string(&config_path).unwrap();
         assert!(result.contains("my-project"));
+    }
+
+    #[test]
+    fn test_deploy_target_none_round_trips_and_has_no_workflow() {
+        let mut config = test_config("https://example.com");
+        config.deploy = toml::from_str("target = \"none\"").unwrap();
+        assert_eq!(config.deploy.target, DeployTarget::Undecided);
+        assert_eq!(config.deploy.target.as_str(), "none");
+        assert!(generate_workflow(&config).is_none());
+        let toml_out = toml::to_string(&config.deploy).unwrap();
+        assert!(toml_out.contains("target = \"none\""), "{toml_out}");
+        let setup = domain_setup_instructions("example.com", &config.deploy.target, &config);
+        assert!(setup.dns_records.is_empty());
+        assert_eq!(setup.notes, vec![NO_DEPLOY_TARGET_HINT.to_string()]);
+    }
+
+    #[test]
+    fn test_update_deploy_config_replaces_none_target() {
+        // `seite deploy --setup --target cloudflare` on a "decide later" site.
+        let tmp = tempfile::TempDir::new().unwrap();
+        let config_path = tmp.path().join("seite.toml");
+        std::fs::write(
+            &config_path,
+            "[site]\ntitle = \"T\"\n\n[deploy]\ntarget = \"none\"\n",
+        )
+        .unwrap();
+        let mut updates = HashMap::new();
+        updates.insert("target".into(), "cloudflare".into());
+        update_deploy_config(&config_path, &updates).unwrap();
+        let doc: toml::Table = std::fs::read_to_string(&config_path)
+            .unwrap()
+            .parse()
+            .unwrap();
+        let deploy: crate::config::DeploySection = doc["deploy"].clone().try_into().unwrap();
+        assert_eq!(deploy.target, DeployTarget::Cloudflare);
     }
 
     #[test]
