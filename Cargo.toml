@@ -51,6 +51,7 @@ pulldown-cmark = "0.13"
 # Search tokenizer: diacritic folding (already in Cargo.lock through katex-rs)
 unicode-normalization = "0.1"
 syntect = "5"
+# Update KATEX_CSS_URL (src/build/math.rs) to the KaTeX version this targets
 katex-rs = { version = "0.4", optional = true }
 
 # Templating
