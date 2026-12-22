@@ -20,6 +20,22 @@ updates:
       # moves with resvg.
       - dependency-name: "skrifa"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Need a newer Rust than our MSRV (1.88): notify 9 needs 1.91, resvg 0.51
+      # needs 1.89 and changes the font API. Raise the MSRV first.
+      - dependency-name: "notify"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "resvg"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # 0.8 changes the DOM and handler API `seite import` uses; port the code
+      # in its own change.
+      - dependency-name: "htmd"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # 3.6 pulls in aws-lc (C, built with CMake); check the cross builds first.
+      - dependency-name: "ureq"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Kept at the version the other crates use (else two copies are built).
+      - dependency-name: "walkdir"
+        update-types: ["version-update:semver-major"]
       # Kept at Tera 1's version (else two time zone databases are built).
       - dependency-name: "chrono-tz"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
