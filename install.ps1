@@ -1,4 +1,4 @@
-# install.ps1 — Install the seite static site generator on Windows
+# install.ps1 - Install the seite static site generator on Windows
 #
 # Usage:
 #   irm https://seite.sh/install.ps1 | iex
@@ -21,15 +21,24 @@ function Write-Warn($msg) { Write-Host "warn  $msg" -ForegroundColor Yellow }
 function Write-Err($msg) { Write-Host "error $msg" -ForegroundColor Red }
 
 # --- Detect architecture ---
+# RuntimeInformation.OSArchitecture can come back empty in Windows PowerShell
+# 5.1 (https://github.com/seite-sh/seite/issues/153), so fall back to the
+# PROCESSOR_* variables every Windows version sets. PROCESSOR_ARCHITEW6432 is
+# the native architecture when this PowerShell process is 32-bit (or emulated)
+# on a 64-bit system; PROCESSOR_ARCHITECTURE is the process architecture.
 $Arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
-switch ($Arch) {
-    "X64"   { $Target = "x86_64-pc-windows-msvc" }
-    "Arm64" { $Target = "aarch64-pc-windows-msvc" }
-    default {
-        Write-Err "Unsupported architecture: $Arch"
-        Write-Host "  Install from source instead: cargo install seite"
-        exit 1
-    }
+if (-not $Arch) {
+    $Arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+}
+$ArchName = "$Arch".Trim().ToLowerInvariant()
+if ($ArchName -eq "x64" -or $ArchName -eq "amd64") {
+    $Target = "x86_64-pc-windows-msvc"
+} elseif ($ArchName -eq "arm64") {
+    $Target = "aarch64-pc-windows-msvc"
+} else {
+    Write-Err "Unsupported architecture: $Arch"
+    Write-Host "  Install from source instead: cargo install seite"
+    exit 1
 }
 
 # --- Resolve version ---
@@ -96,7 +105,7 @@ try {
         }
         Write-Info "Checksum verified"
     } else {
-        Write-Warn "Could not find checksum for $Archive — skipping verification"
+        Write-Warn "Could not find checksum for $Archive - skipping verification"
     }
 
     # --- Extract and install ---
