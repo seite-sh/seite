@@ -40,7 +40,7 @@ It installs to `~/.local/bin` as well; set `$env:VERSION = "v0.21.0"` first to p
 
 ### Install from source
 
-If you have the Rust toolchain installed (1.88 or newer, all platforms):
+If you have the Rust toolchain installed (1.91 or newer, all platforms):
 
 ```bash
 cargo install seite
