@@ -6666,4 +6666,102 @@ target = "github-pages"
         assert!(workflow.contains("NETLIFY_SITE_ID_API_DOCS"));
         assert!(workflow.contains("dist-subdomains/api-docs"));
     }
+
+    // ── auto_commit_and_push, against a local bare remote ──
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn configure(repo: &Path) {
+        for (key, value) in [
+            ("user.name", "Test"),
+            ("user.email", "test@example.com"),
+            ("commit.gpgsign", "false"),
+            ("core.hooksPath", "/dev/null"),
+        ] {
+            git(repo, &["config", key, value]);
+        }
+    }
+
+    /// `remote.git` (bare) and `site` with one commit on `main`, not pushed.
+    fn site_with_remote(tmp: &Path) -> ResolvedPaths {
+        git(tmp, &["init", "-q", "--bare", "-b", "main", "remote.git"]);
+        git(tmp, &["init", "-q", "-b", "main", "site"]);
+        let root = tmp.join("site");
+        configure(&root);
+        git(&root, &["remote", "add", "origin", "../remote.git"]);
+        std::fs::write(root.join("a.md"), "one").unwrap();
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-qm", "first"]);
+        ResolvedPaths {
+            output: root.join("dist"),
+            content: root.join("content"),
+            templates: root.join("templates"),
+            static_dir: root.join("static"),
+            data_dir: root.join("data"),
+            public_dir: root.join("public"),
+            subdomain_output_root: root.join("dist-subdomains"),
+            root,
+        }
+    }
+
+    #[test]
+    fn test_auto_commit_and_push_reaches_the_remote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = site_with_remote(tmp.path());
+        let remote = tmp.path().join("remote.git");
+
+        // First push of a clean branch without an upstream.
+        let result = auto_commit_and_push(&paths).unwrap();
+        assert!(!result.committed && result.is_main);
+        assert_eq!(git(&remote, &["show", "main:a.md"]), "one");
+
+        // Edited, new and deleted files all reach the remote in one commit.
+        std::fs::write(paths.root.join("b.md"), "new").unwrap();
+        std::fs::remove_file(paths.root.join("a.md")).unwrap();
+        assert!(auto_commit_and_push(&paths).unwrap().committed);
+        assert_eq!(git(&remote, &["ls-tree", "--name-only", "main"]), "b.md");
+        assert_eq!(git(&remote, &["rev-list", "--count", "main"]), "2");
+
+        // Nothing changed: no empty commit.
+        assert!(!auto_commit_and_push(&paths).unwrap().committed);
+        assert_eq!(git(&remote, &["rev-list", "--count", "main"]), "2");
+    }
+
+    #[test]
+    fn test_auto_commit_and_push_never_overwrites_a_newer_remote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = site_with_remote(tmp.path());
+        auto_commit_and_push(&paths).unwrap();
+
+        // Someone else pushes first.
+        git(tmp.path(), &["clone", "-q", "remote.git", "other"]);
+        let other = tmp.path().join("other");
+        configure(&other);
+        std::fs::write(other.join("theirs.md"), "theirs").unwrap();
+        git(&other, &["add", "-A"]);
+        git(&other, &["commit", "-qm", "theirs"]);
+        git(&other, &["push", "-q"]);
+
+        std::fs::write(paths.root.join("mine.md"), "mine").unwrap();
+        let error = auto_commit_and_push(&paths).err().unwrap().to_string();
+        assert!(error.contains("git push failed"), "{error}");
+        let files = git(
+            &tmp.path().join("remote.git"),
+            &["ls-tree", "--name-only", "main"],
+        );
+        assert_eq!(files, "a.md\ntheirs.md");
+        assert!(paths.root.join("mine.md").is_file());
+    }
 }

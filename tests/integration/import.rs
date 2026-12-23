@@ -955,3 +955,123 @@ fn test_import_is_deterministic() {
     assert!(!trees[0].is_empty());
     assert_eq!(trees[0], trees[1]);
 }
+
+/// Every source file an import leaves out is listed with a reason: a
+/// migration must not lose pages silently.
+#[test]
+fn test_import_hugo_reports_every_file_it_leaves_out() {
+    let tmp = TempDir::new().unwrap();
+    let site = new_site(&tmp);
+    let src = tmp.path().join("hugo");
+    let files = [
+        ("hugo.toml", "title = \"T\"\n"),
+        (
+            "content/posts/good.md",
+            "---\ntitle: Good\ndate: 2024-01-01\n---\nBody\n",
+        ),
+        (
+            "content/posts/broken.md",
+            "---\ntitle: \"Broken\n---\nBody\n",
+        ),
+        (
+            "content/posts/hidden.md",
+            "---\ntitle: Hidden\nheadless: true\n---\nBody\n",
+        ),
+        (
+            "content/about.fr.md",
+            "---\ntitle: A propos\n---\nBonjour\n",
+        ),
+        ("content/posts/_index.md", "---\ntitle: List\n---\nIntro\n"),
+    ];
+    for (rel, text) in files {
+        write_site_file(&src, rel, text);
+    }
+    let (ok, doc) = run_json(&site, &["import", "hugo", src.to_str().unwrap()]);
+    assert!(ok, "{doc:#}");
+    let items = doc["data"]["items"].as_array().unwrap();
+    for (id, reason) in [
+        ("posts/broken.md", "fix it and re-run"),
+        ("posts/hidden.md", "headless"),
+        ("about.fr.md", "translation (fr)"),
+        ("posts/_index.md", "list page"),
+    ] {
+        let item = items
+            .iter()
+            .find(|i| i["source_id"].as_str().unwrap().ends_with(id))
+            .unwrap_or_else(|| panic!("{id} is not reported: {doc:#}"));
+        assert_eq!(item["status"], "skipped", "{item:#}");
+        assert!(
+            item["reason"].as_str().unwrap().contains(reason),
+            "{item:#}"
+        );
+    }
+    assert!(read(&site, "content/posts/2024-01-01-good.md").contains("Body"));
+}
+
+/// Old URLs come from `permalinks`, in each config format and in both the old
+/// and the `page` form: getting one wrong breaks every inbound link.
+#[test]
+fn test_import_hugo_keeps_old_urls_for_every_config_format() {
+    for (name, config) in [
+        ("hugo.toml", "[permalinks]\nposts = \"/:year/:slug/\"\n"),
+        (
+            "hugo.toml",
+            "[permalinks.page]\nposts = \"/:year/:slug/\"\n",
+        ),
+        (
+            "hugo.yaml",
+            "permalinks:\n  page:\n    posts: /:year/:slug/\n",
+        ),
+        (
+            "config.json",
+            "{\"permalinks\": {\"posts\": \"/:year/:slug/\"}}",
+        ),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        let site = new_site(&tmp);
+        let src = tmp.path().join("hugo");
+        write_site_file(&src, name, config);
+        write_site_file(
+            &src,
+            "content/posts/hello.md",
+            "---\ntitle: Hello\ndate: 2024-01-01\n---\nBody\n",
+        );
+        let (ok, doc) = run_json(&site, &["import", "hugo", src.to_str().unwrap()]);
+        assert!(ok, "{name}: {doc:#}");
+        let post = read(&site, "content/posts/2024-01-01-hello.md");
+        assert!(post.contains("- /2024/hello/"), "{name} {config}: {post}");
+    }
+}
+
+#[test]
+fn test_import_jekyll_reports_broken_posts_and_keeps_redirects() {
+    let tmp = TempDir::new().unwrap();
+    let site = new_site(&tmp);
+    let src = tmp.path().join("jekyll");
+    for (rel, text) in [
+        ("_config.yml", "title: T\n"),
+        (
+            "_posts/2024-01-01-broken.md",
+            "---\ntitle: \"Broken\n---\nBody\n",
+        ),
+        (
+            "_posts/2024-01-02-no-title.md",
+            "---\nredirect_from: /old/\n---\n[Home]({{ '/start/' | relative_url }})\n",
+        ),
+    ] {
+        write_site_file(&src, rel, text);
+    }
+    let (ok, doc) = run_json(&site, &["import", "jekyll", src.to_str().unwrap()]);
+    assert!(ok, "{doc:#}");
+    let broken = doc["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["source_id"] == "_posts/2024-01-01-broken.md")
+        .unwrap_or_else(|| panic!("broken post is not reported: {doc:#}"));
+    assert_eq!(broken["status"], "skipped", "{broken:#}");
+    let post = read(&site, "content/posts/2024-01-02-no-title.md");
+    assert!(post.contains("title: No Title"), "{post}");
+    assert!(post.contains("- /old/"), "{post}");
+    assert!(post.contains("[Home](/start/)"), "{post}");
+}

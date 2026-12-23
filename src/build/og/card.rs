@@ -201,6 +201,12 @@ impl Fonts {
         })
     }
 
+    /// Resolves SVG text to these faces only.
+    fn resolver(&self) -> usvg::FontdbResolver {
+        let db = self.db.clone();
+        usvg::FontdbResolver::new(move || db)
+    }
+
     /// Whether every visible character of `text` has a glyph in one of the
     /// faces.
     pub fn covers(&self, text: &str) -> bool {
@@ -321,7 +327,15 @@ pub const MAX_LOGO_SIDE: u32 = 4096;
 fn data_uri_only() -> usvg::ImageHrefResolver<'static> {
     usvg::ImageHrefResolver {
         resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
-        resolve_string: Box::new(|_, _| None),
+        resolve_string: Box::new(|_, _, _| None),
+    }
+}
+
+/// What a parsed SVG may load: inline images and the faces of `font` only.
+fn resolvers(font: &usvg::FontdbResolver) -> usvg::Resolvers<'_> {
+    usvg::Resolvers {
+        image_href: data_uri_only(),
+        font,
     }
 }
 
@@ -336,13 +350,12 @@ impl Logo {
     pub fn parse(bytes: &[u8], is_svg: bool, fonts: &Fonts) -> Result<Logo, String> {
         if is_svg {
             let opt = usvg::Options {
-                fontdb: fonts.db.clone(),
                 font_family: fonts.body.family.clone(),
-                image_href_resolver: data_uri_only(),
                 ..Default::default()
             };
-            let tree =
-                usvg::Tree::from_data(bytes, &opt).map_err(|e| format!("not a valid SVG: {e}"))?;
+            let font = fonts.resolver();
+            let tree = usvg::Tree::from_data(bytes, &opt, &resolvers(&font))
+                .map_err(|e| format!("not a valid SVG: {e}"))?;
             let size = tree.size();
             if size.width() > MAX_LOGO_SIDE as f32 || size.height() > MAX_LOGO_SIDE as f32 {
                 return Err(format!(
@@ -713,12 +726,12 @@ pub fn render(
 ) -> Result<Vec<u8>, String> {
     let (svg, slot) = layout(text, style, fonts, logo);
     let opt = usvg::Options {
-        fontdb: fonts.db.clone(),
         font_family: fonts.body.family.clone(),
-        image_href_resolver: data_uri_only(),
         ..Default::default()
     };
-    let tree = usvg::Tree::from_str(&svg, &opt).map_err(|e| format!("card SVG: {e}"))?;
+    let font = fonts.resolver();
+    let tree = usvg::Tree::from_str(&svg, &opt, &resolvers(&font))
+        .map_err(|e| format!("card SVG: {e}"))?;
     let mut pixmap =
         tiny_skia::Pixmap::new(WIDTH, HEIGHT).ok_or_else(|| "cannot allocate card".to_string())?;
     resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());

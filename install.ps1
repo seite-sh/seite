@@ -105,7 +105,8 @@ try {
         }
         Write-Info "Checksum verified"
     } else {
-        Write-Warn "Could not find checksum for $Archive - skipping verification"
+        Write-Err "No checksum published for $Archive; not installing it."
+        exit 1
     }
 
     # --- Extract and install ---
@@ -178,7 +179,10 @@ try {
     # --- Verify ---
     $SeiteExe = Join-Path $InstallDir $Binary
     if (Test-Path $SeiteExe) {
-        $InstalledVersion = & $SeiteExe --version 2>$null
+        # Windows PowerShell 5.1 turns any stderr output into a terminating
+        # error here; the install is done, so that must not fail it.
+        $InstalledVersion = $null
+        try { $InstalledVersion = & $SeiteExe --version 2>$null } catch {}
         if ($InstalledVersion) {
             Write-Info "Done! $InstalledVersion"
         } else {

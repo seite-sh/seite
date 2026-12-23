@@ -119,7 +119,7 @@ curl -fsSL https://seite.sh/install.sh | sh
 irm https://seite.sh/install.ps1 | iex
 ```
 
-**From source (Rust 1.88 or newer):**
+**From source (Rust 1.91 or newer):**
 
 ```bash
 cargo install seite

@@ -20,12 +20,6 @@ updates:
       # moves with resvg.
       - dependency-name: "skrifa"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # Need a newer Rust than our MSRV (1.88): notify 9 needs 1.91, resvg 0.51
-      # needs 1.89 and changes the font API. Raise the MSRV first.
-      - dependency-name: "notify"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "resvg"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # 0.8 changes the DOM and handler API `seite import` uses; port the code
       # in its own change.
       - dependency-name: "htmd"

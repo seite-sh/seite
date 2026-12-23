@@ -34,6 +34,8 @@ jobs:
       - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
+      - name: Check without optional features (math)
+        run: cargo check --no-default-features --all-targets
 
   test:
     runs-on: ubuntu-latest
@@ -54,6 +56,19 @@ jobs:
       - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
       - name: Check
         run: cargo check --all-targets
+
+  # The installer runs in Windows PowerShell 5.1 (what Windows ships) and in
+  # PowerShell 7; they differ in encoding, parsing and .NET.
+  install-ps1:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Windows PowerShell 5.1
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/install.ps1
+      - name: PowerShell 7
+        shell: cmd
+        run: pwsh -NoProfile -File tests/install.ps1
 
   shellcheck:
     runs-on: ubuntu-latest
@@ -99,7 +114,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@631a55b12751854ce901bb631d5902ceb48146f7 # master
         with:
-          toolchain: "1.88"
+          toolchain: "1.91"
       - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
       - name: Check MSRV
         run: cargo check
