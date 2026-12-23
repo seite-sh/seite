@@ -190,6 +190,7 @@ mod tests {
 
     /// katex-rs 0.4 renders for KaTeX 0.19.1. Bumping katex-rs fails here:
     /// look up the KaTeX version its README names and update both.
+    #[cfg(feature = "math")]
     #[test]
     fn test_stylesheet_matches_the_renderer() {
         assert!(katex::VERSION.starts_with("0.4."), "{}", katex::VERSION);
