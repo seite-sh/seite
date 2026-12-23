@@ -193,6 +193,48 @@ unset CI SEITE_TELEMETRY
 echo ""
 
 # --- Summary ---
+# --- Whole install, against a local release directory ---
+echo "End-to-end install:"
+
+E2E=$(mktemp -d)
+RELEASE="$E2E/release/v9.9.9"
+ARCHIVE="seite-${ARCH_TRIPLE}-${OS_TRIPLE}.tar.gz"
+mkdir -p "$RELEASE"
+printf '#!/bin/sh\necho "seite 9.9.9"\n' > "$E2E/seite"
+tar czf "$RELEASE/$ARCHIVE" -C "$E2E" seite
+SUM=$(compute_sha256 "$RELEASE/$ARCHIVE")
+
+# run_install <dir name>: install into $E2E/<dir name>; the script runs in
+# its own shell, as `curl ... | sh` does.
+run_install() {
+  env -u INSTALL_SH_SKIP_MAIN VERSION=9.9.9 INSTALL_DIR="$E2E/$1" \
+    DOWNLOAD_BASE="file://$E2E/release" DO_NOT_TRACK=1 sh < "$INSTALL_SCRIPT" >/dev/null 2>&1
+}
+
+echo "$SUM  $ARCHIVE" > "$RELEASE/checksums-sha256.txt"
+if run_install good && [ "$("$E2E/good/seite")" = "seite 9.9.9" ]; then
+  pass "installs a runnable binary"
+else
+  fail "install" "no runnable binary in INSTALL_DIR"
+fi
+
+echo "$(printf '%064d' 0)  $ARCHIVE" > "$RELEASE/checksums-sha256.txt"
+if run_install tampered || [ -e "$E2E/tampered/seite" ]; then
+  fail "wrong checksum" "installed anyway"
+else
+  pass "refuses a wrong checksum"
+fi
+
+echo "$SUM  another-file.tar.gz" > "$RELEASE/checksums-sha256.txt"
+if run_install unlisted || [ -e "$E2E/unlisted/seite" ]; then
+  fail "missing checksum" "installed anyway"
+else
+  pass "refuses an archive without a checksum"
+fi
+rm -rf "$E2E"
+
+echo ""
+
 echo "=== Results: $PASSED passed, $FAILED failed ==="
 
 if [ "$FAILED" -gt 0 ]; then

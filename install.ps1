@@ -105,7 +105,8 @@ try {
         }
         Write-Info "Checksum verified"
     } else {
-        Write-Warn "Could not find checksum for $Archive - skipping verification"
+        Write-Err "No checksum published for $Archive; not installing it."
+        exit 1
     }
 
     # --- Extract and install ---

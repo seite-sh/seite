@@ -686,3 +686,53 @@ fn test_preview_json_without_server() {
         .unwrap()
         .contains("no dev server running"));
 }
+
+/// Editing one site of a served workspace rebuilds that site.
+#[test]
+fn test_serve_workspace_rebuilds_the_edited_site() {
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().to_path_buf();
+    let run = |args: &[&str]| {
+        page_cmd().args(args).current_dir(&dir).assert().success();
+    };
+    run(&["workspace", "init", "ws"]);
+    for name in ["alpha", "beta"] {
+        run(&[
+            "workspace",
+            "add",
+            name,
+            "--title",
+            name,
+            "--collections",
+            "posts",
+        ]);
+        write_site_file(
+            &dir.join("sites").join(name),
+            "content/posts/2025-01-01-note.md",
+            "---\ntitle: Note\ndate: 2025-01-01\n---\n\nBefore.\n",
+        );
+    }
+    let served = Served::start_in(tmp, dir.clone());
+    assert!(served.get("/alpha/posts/note").1.contains("Before."));
+
+    // Let the watcher settle before changing files.
+    std::thread::sleep(Duration::from_millis(500));
+    append(
+        &dir.join("sites/alpha/content/posts/2025-01-01-note.md"),
+        "\nAfter the edit.\n",
+    );
+    let start = Instant::now();
+    while !served
+        .get("/alpha/posts/note")
+        .1
+        .contains("After the edit.")
+    {
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "alpha was never rebuilt"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let (code, beta) = served.get("/beta/posts/note");
+    assert!(code == 200 && !beta.contains("After the edit."), "{code}");
+}

@@ -74,34 +74,13 @@ pub fn run(args: &SelfUpdateArgs) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    // 3. Detect platform
-    let target_triple = detect_target_triple()?;
-    let asset = ReleaseAsset::for_triple(&target_triple);
-    let archive_name = asset.archive_name.clone();
-    let download_url = format!("{DOWNLOAD_BASE}/{target_tag}/{archive_name}");
-    let checksums_url = format!("{DOWNLOAD_BASE}/{target_tag}/checksums-sha256.txt");
-
-    // 4. Download to a temp directory
-    human::info(&format!("Downloading {archive_name}..."));
-
-    let tmp_dir = tempfile::TempDir::new()?;
-    let archive_path = tmp_dir.path().join(&archive_name);
-    let checksums_path = tmp_dir.path().join("checksums-sha256.txt");
-
-    download_file(&download_url, &archive_path)?;
-    download_file(&checksums_url, &checksums_path)?;
-
-    // 5. Verify checksum
-    human::info("Verifying checksum...");
-    verify_checksum(&archive_path, &checksums_path, &archive_name)?;
-    human::success("Checksum verified.");
-
-    // 6. Extract the binary (tar.gz on Unix, zip on Windows)
-    let binary_path = extract_binary(&archive_path, tmp_dir.path(), asset.binary_name)?;
-
-    // 7. Replace the running binary
-    let current_exe = env::current_exe()?;
-    replace_binary(&binary_path, &current_exe)?;
+    // 3. Download, verify and replace the running binary
+    install_release(
+        DOWNLOAD_BASE,
+        &target_tag,
+        &detect_target_triple()?,
+        &env::current_exe()?,
+    )?;
 
     human::success(&format!(
         "Updated seite {current_version} → {target_version}"
@@ -109,6 +88,40 @@ pub fn run(args: &SelfUpdateArgs) -> anyhow::Result<()> {
     human::info("Run `seite upgrade` in your projects to update their config files.");
 
     Ok(())
+}
+
+/// Download release `tag` for `triple` from `download_base`, verify its
+/// checksum and put its binary at `current_exe`. `current_exe` is untouched
+/// unless every step before the replacement succeeds.
+fn install_release(
+    download_base: &str,
+    tag: &str,
+    triple: &str,
+    current_exe: &PathBuf,
+) -> anyhow::Result<()> {
+    let asset = ReleaseAsset::for_triple(triple);
+    let archive_name = asset.archive_name;
+    human::info(&format!("Downloading {archive_name}..."));
+
+    let tmp_dir = tempfile::TempDir::new()?;
+    let archive_path = tmp_dir.path().join(&archive_name);
+    let checksums_path = tmp_dir.path().join("checksums-sha256.txt");
+    download_file(
+        &format!("{download_base}/{tag}/{archive_name}"),
+        &archive_path,
+    )?;
+    download_file(
+        &format!("{download_base}/{tag}/checksums-sha256.txt"),
+        &checksums_path,
+    )?;
+
+    human::info("Verifying checksum...");
+    verify_checksum(&archive_path, &checksums_path, &archive_name)?;
+    human::success("Checksum verified.");
+
+    // tar.gz on Unix, zip on Windows
+    let binary_path = extract_binary(&archive_path, tmp_dir.path(), asset.binary_name)?;
+    replace_binary(&binary_path, current_exe)
 }
 
 /// Fetch the latest release tag, trying seite.sh first then GitHub API.
@@ -1463,6 +1476,138 @@ mod tests {
                 "round-trip failed for test case {i}: {:?}",
                 result
             );
+        }
+    }
+
+    // ── install_release: the whole update against a local release server ──
+
+    /// Serve `files` (URL path → body, 404 otherwise) and return the base URL.
+    #[cfg(unix)]
+    fn release_server(files: Vec<(&'static str, Vec<u8>)>) -> String {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+        std::thread::spawn(move || {
+            for request in server.incoming_requests() {
+                let body = files.iter().find(|(path, _)| *path == request.url());
+                let _ = match body {
+                    Some((_, body)) => {
+                        request.respond(tiny_http::Response::from_data(body.clone()))
+                    }
+                    None => request.respond(tiny_http::Response::empty(404)),
+                };
+            }
+        });
+        base
+    }
+
+    /// A `.tar.gz` holding one file, and its SHA-256.
+    #[cfg(unix)]
+    fn release_archive(file: &str, content: &str) -> (Vec<u8>, String) {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(file), content).unwrap();
+        let archive = dir.path().join("a.tar.gz");
+        let status = std::process::Command::new("tar")
+            .arg("czf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(dir.path())
+            .arg(file)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let bytes = fs::read(&archive).unwrap();
+        let mut hasher = Sha256::new();
+        hasher.update(&bytes);
+        (bytes, hasher.hex_digest())
+    }
+
+    #[cfg(unix)]
+    const ARCHIVE_URL: &str = "/v9.9.9/seite-x86_64-unknown-linux-gnu.tar.gz";
+    #[cfg(unix)]
+    const CHECKSUMS_URL: &str = "/v9.9.9/checksums-sha256.txt";
+
+    /// Run an update of an installed "old" binary against `files`; returns the
+    /// result and what is installed afterwards.
+    #[cfg(unix)]
+    fn update_from(files: Vec<(&'static str, Vec<u8>)>) -> (anyhow::Result<()>, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("seite");
+        fs::write(&exe, "old").unwrap();
+        let result = install_release(
+            &release_server(files),
+            "v9.9.9",
+            "x86_64-unknown-linux-gnu",
+            &exe,
+        );
+        let left: Vec<_> = fs::read_dir(dir.path()).unwrap().flatten().collect();
+        assert_eq!(left.len(), 1, "no backup or temp file left: {left:?}");
+        if result.is_ok() {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&exe).unwrap().permissions().mode();
+            assert_eq!(mode & 0o111, 0o111, "must be executable");
+        }
+        (result, fs::read_to_string(&exe).unwrap())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_install_release_replaces_the_binary() {
+        let (archive, sha) = release_archive("seite", "new");
+        let sums = format!("{sha}  seite-x86_64-unknown-linux-gnu.tar.gz\n");
+        let (result, installed) =
+            update_from(vec![(ARCHIVE_URL, archive), (CHECKSUMS_URL, sums.into())]);
+        result.unwrap();
+        assert_eq!(installed, "new");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_install_release_failures_keep_the_installed_binary() {
+        let (archive, sha) = release_archive("seite", "tampered");
+        let line =
+            |sha: &str| format!("{sha}  seite-x86_64-unknown-linux-gnu.tar.gz\n").into_bytes();
+        let (no_binary, no_binary_sha) = release_archive("README", "x");
+        let cases = [
+            (
+                "checksum mismatch",
+                vec![
+                    (ARCHIVE_URL, archive.clone()),
+                    (CHECKSUMS_URL, line(&"0".repeat(64))),
+                ],
+                "Checksum mismatch",
+            ),
+            (
+                "archive not listed in the checksums",
+                vec![
+                    (ARCHIVE_URL, archive.clone()),
+                    (CHECKSUMS_URL, b"\n".to_vec()),
+                ],
+                "not found in checksums",
+            ),
+            (
+                "checksums missing",
+                vec![(ARCHIVE_URL, archive)],
+                "Download failed",
+            ),
+            (
+                "archive missing",
+                vec![(CHECKSUMS_URL, line(&sha))],
+                "Download failed",
+            ),
+            (
+                "archive without the binary",
+                vec![
+                    (ARCHIVE_URL, no_binary),
+                    (CHECKSUMS_URL, line(&no_binary_sha)),
+                ],
+                "not found in archive",
+            ),
+        ];
+        for (name, files, message) in cases {
+            let (result, installed) = update_from(files);
+            let error = result.expect_err(name).to_string();
+            assert!(error.contains(message), "{name}: {error}");
+            assert_eq!(installed, "old", "{name}");
         }
     }
 }

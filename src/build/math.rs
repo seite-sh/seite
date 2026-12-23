@@ -188,6 +188,14 @@ pub fn render_math(markdown: &str) -> String {
 mod tests {
     use super::*;
 
+    /// katex-rs 0.4 renders for KaTeX 0.19.1. Bumping katex-rs fails here:
+    /// look up the KaTeX version its README names and update both.
+    #[test]
+    fn test_stylesheet_matches_the_renderer() {
+        assert!(katex::VERSION.starts_with("0.4."), "{}", katex::VERSION);
+        assert!(KATEX_CSS_URL.contains("/katex@0.19.1/"), "{KATEX_CSS_URL}");
+    }
+
     #[test]
     fn test_render_math_passthrough_no_math() {
         let input = "Hello world, no math here.";
