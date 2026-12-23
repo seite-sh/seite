@@ -4,7 +4,10 @@
 //! This module is only compiled when the `math` feature is enabled.
 
 /// KaTeX CSS CDN URL for inclusion in page `<head>`.
-pub const KATEX_CSS_URL: &str = "https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css";
+///
+/// Must be the KaTeX version `katex-rs` targets (its README names it): the
+/// rendered HTML relies on that version's class names.
+pub const KATEX_CSS_URL: &str = "https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css";
 
 /// Pre-process markdown to render math expressions via KaTeX.
 ///
